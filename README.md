@@ -50,6 +50,7 @@ Your sponsorship pays for WalkyTalky maintainence and for building new features.
 - Re-pairing generates a new key version and discards the old one (old messages become permanently undecryptable — this is deliberate, not a bug)
 - Delete for me / delete for everyone (sender-only, unrestricted by time), with tombstoned "This message was deleted" bubbles
 - Read receipts (double-checkmark, sender's own messages only)
+- Messages and media older than 7 days are deleted by the server every 3 hours (a scheduled Cloud Function). Users have no control over it, and it covers every message, including ones sent before it existed
 - Admin-assignable per-conversation display names, since accounts have no profile/email to show
 - Links in messages are tappable and open in a private in-app browser (`WKWebView` with a non-persistent data store) instead of Safari — cookies, cache, and history live only in memory for that one page view and are never written to disk or shared with the system's Safari history
 - Occasional background check for new messages (`BGTaskScheduler`), posting a local notification — always the fixed text "You have a new message," never a preview, since this check never decrypts anything. Deliberately not real push: Push Notifications is one of the capabilities Apple gates behind a paid Apple Developer Program membership, which would contradict this project's free-Apple-ID self-hosting promise below. The tradeoff is real — iOS gives this no guaranteed schedule (opportunistic, can be delayed hours, and is cancelled if the user force-quits the app) — see [Known limitations](#known-limitations)
@@ -71,6 +72,7 @@ Your sponsorship pays for WalkyTalky maintainence and for building new features.
 ## Architecture at a glance
 
 - **Client**: SwiftUI, iOS. No custom backend server — Firebase is the only backend.
+- **Cloud Functions** (`firebase/functions`, TypeScript): `purgeOldMessages` runs every 3 hours and deletes every message whose `createdAt` is older than 7 days, along with its media. It only ever sees ciphertext and metadata, never keys.
 - **Auth**: Firebase Auth, anonymous provider only.
 - **Data**: Cloud Firestore (`conversations/{id}`, `conversations/{id}/messages/{id}`, `conversations/{id}/displaynames/{uid}`, `users/{uid}`), Firebase Storage for encrypted media blobs.
 - **Crypto**: CryptoKit (X25519, HKDF-SHA256, AES-256-GCM, PBKDF2-HMAC-SHA256 built on `HMAC<SHA256>` since CryptoKit has no PBKDF2 API of its own).
@@ -93,8 +95,8 @@ Self-hosting means standing up your own Firebase project — there's no separate
 
 - A Mac with Xcode 26.6+ (project targets iOS 26.0; lower it in the Xcode project settings if you need to support older devices, but this hasn't been tested below that)
 - An Apple ID (free tier is enough to build and run on your own devices/simulator; a paid Apple Developer Program membership is only needed for TestFlight/App Store distribution)
-- A Google account, for Firebase
-- [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`)
+- A Google account, for Firebase. The project must be on the pay-as-you-go **Blaze** plan, because Cloud Functions (used for the 7-day purge) require it; a personal deployment's usage normally stays within the free allowances
+- [Node.js](https://nodejs.org) 20+ and the [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`)
 
 ### 1. Create your Firebase project
 
@@ -122,13 +124,16 @@ Edit `.firebaserc` and replace the project ID with your own:
 }
 ```
 
-### 3. Deploy the security rules
+### 3. Deploy the security rules and Cloud Functions
 
 ```bash
-firebase deploy --only firestore:rules,storage
+cd functions && npm install && cd ..
+firebase deploy --only firestore:rules,storage,functions
 ```
 
-Read `firebase/SecurityRules/firestore.rules` and `storage.rules` first — they're the actual access-control boundary for your data. Don't deploy rules you haven't read.
+Read `firebase/SecurityRules/firestore.rules` and `storage.rules` first — they're the actual access-control boundary for your data. Don't deploy rules you haven't read. The same goes for `firebase/functions/src`, which runs with full access to your database and storage.
+
+Upgrading an existing deployment: the first run deletes every existing message and media file older than 7 days. That can't be undone. No new index is needed.
 
 ### 4. Configure and build the iOS app
 
@@ -187,6 +192,7 @@ ios/walkytalky/walkytalky/
   Models/         Firestore-mirrored data models, Keychain wrapper
 firebase/
   SecurityRules/  firestore.rules, storage.rules — read these before deploying
+  functions/      Cloud Functions (7-day purge), TypeScript; `npm test` runs its unit tests
   firebase.json, .firebaserc
 ```
 
@@ -197,6 +203,7 @@ firebase/
 - **Two participants per conversation, by design.** The E2E encryption is a single AES key derived from a pairwise ECDH exchange — it mathematically cannot extend past two people without a different key-agreement scheme (e.g. Signal-style sender keys). Adding a third participant to a conversation's `participants` array will break decryption for everyone in it, not just the third person.
 - **No in-app contact discovery or conversation creation.** Deliberate scope boundary — see [Admin workflows](#admin-workflows-console-only).
 - **No real push notifications, on purpose.** The background message check is opportunistic only — iOS decides if and when it actually runs (commonly hours apart, and cancelled entirely if you force-quit the app from the app switcher). This is a deliberate tradeoff to avoid requiring a paid Apple Developer Program membership (Push Notifications is gated behind one) just to self-host your own instance.
+- **The 7-day purge is tidiness, not a guarantee.** The other participant can still screenshot, share, or save media before it is deleted. Since it runs every 3 hours, a message can stay up to about 3 hours past 7 days.
 - **No video support yet.**
 - **No group chat.**
 - **iOS only, for now.** See below.

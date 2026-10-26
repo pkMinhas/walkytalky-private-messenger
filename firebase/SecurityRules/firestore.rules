@@ -60,6 +60,8 @@ service cloud.firestore {
         }
 
         allow update: if isParticipant() && (isDeleteForMe() || isDeleteForEveryone() || isMarkingRead());
+        // Messages older than 7 days are deleted by the purgeOldMessages
+        // Cloud Function (Admin SDK), never by clients.
         allow delete: if false;
       }
     }

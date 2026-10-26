@@ -7,5 +7,9 @@ xcuserdata/
 # Firebase CLI local cache
 firebase/.firebase/
 
+# Cloud Functions build output and dependencies
+firebase/functions/node_modules/
+firebase/functions/lib/
+
 # macOS
 .DS_Store

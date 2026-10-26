@@ -24,10 +24,12 @@ final class LastMessageDirectory: ObservableObject {
             .order(by: "createdAt", descending: true)
             .limit(to: 1)
             .addSnapshotListener { [weak self] snapshot, _ in
-                guard let self,
-                      let message = snapshot?.documents.first.flatMap({ try? $0.data(as: Message.self) })
-                else { return }
-                self.lastMessageByConversation[conversationId] = message
+                guard let self, let snapshot else { return }
+                // An empty result clears the preview: once every message is
+                // gone (e.g. all purged by the server), the row must stop showing
+                // the last one.
+                self.lastMessageByConversation[conversationId] = snapshot.documents.first
+                    .flatMap { try? $0.data(as: Message.self) }
             }
     }
 

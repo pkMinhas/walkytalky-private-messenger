@@ -512,6 +512,20 @@ struct MediaStorageTests {
         #expect(FileManager.default.fileExists(atPath: b.path) == false)
     }
 
+    @Test func deletesCachedFilesOfMessagesNoLongerOnTheServer() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = try makeConversationFolder("c1", in: root)
+        let other = try makeConversationFolder("c2", in: root)
+        try Data("media".utf8).write(to: folder.appendingPathComponent("kept"))
+
+        MediaStorage.deleteMessages(notIn: ["kept"], conversationId: "c1", root: root)
+
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("kept").path))
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("message").path) == false)
+        #expect(FileManager.default.fileExists(atPath: other.appendingPathComponent("message").path))
+    }
+
     @Test func deleteAllEmptiesTheRootButKeepsIt() throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

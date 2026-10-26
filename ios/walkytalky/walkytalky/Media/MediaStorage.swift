@@ -84,6 +84,19 @@ nonisolated enum MediaStorage {
         }
     }
 
+    /// Removes the cached file of every message in `conversationId` not in
+    /// `activeMessageIds`, i.e. ones deleted on the server (the 7-day purge).
+    /// Same caveat as `deleteConversations(notIn:)`: only call this with a
+    /// server-confirmed, complete list of the conversation's messages.
+    static func deleteMessages(notIn activeMessageIds: Set<String>, conversationId: String, root: URL = directory) {
+        let fileManager = FileManager.default
+        let folder = root.appendingPathComponent(conversationId, isDirectory: true)
+        guard let items = try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        for item in items where !activeMessageIds.contains(item.lastPathComponent) {
+            try? fileManager.removeItem(at: item)
+        }
+    }
+
     /// Removes every cached file and conversation folder. The top-level
     /// directory itself stays, since `directory` only creates it once.
     static func deleteAll(root: URL = directory) {

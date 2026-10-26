@@ -13,13 +13,17 @@ final class MessagesService: ObservableObject {
 
     private let db = Firestore.firestore()
     private var listener: ListenerRegistration?
+    private var didReconcileCache = false
 
     func startListening(conversationId: String) {
         listener?.remove()
+        didReconcileCache = false
         listener = db.collection("conversations").document(conversationId)
             .collection("messages")
             .order(by: "createdAt")
-            .addSnapshotListener { [weak self] snapshot, error in
+            // So the switch from a cached first snapshot to the
+            // server-confirmed one is reported even when nothing changed.
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
                 guard let self else { return }
                 if let error {
                     self.listenErrorMessage = error.localizedDescription
@@ -27,16 +31,30 @@ final class MessagesService: ObservableObject {
                 }
                 guard let snapshot else { return }
                 self.listenErrorMessage = nil
-                // The sender's device clears its own cached copy in
-                // deleteForEveryone; this clears the recipient's once the
-                // tombstone arrives. The first snapshot reports every doc as
-                // added, so tombstones received while the app was closed are
-                // covered too.
-                for change in snapshot.documentChanges where change.type != .removed {
-                    if change.document.data()["deletedForEveryone"] as? Bool == true {
+                // Local cached copies go as soon as a message is gone for
+                // good:
+                // - deleted for everyone: the sender's device clears its own
+                //   copy in deleteForEveryone; this clears the recipient's
+                //   once the tombstone arrives.
+                // - removed: the purgeOldMessages function deleted it (older
+                //   than 7 days).
+                for change in snapshot.documentChanges {
+                    let isTombstone = change.document.data()["deletedForEveryone"] as? Bool == true
+                    if change.type == .removed || isTombstone {
                         MediaStorage.delete(messageId: change.document.documentID, conversationId: conversationId)
                         MediaMemoryCache.shared.remove(messageId: change.document.documentID, conversationId: conversationId)
                     }
+                }
+                // A fresh listener can't report removals that happened while
+                // the app was closed, so the first server-confirmed snapshot
+                // (this query covers every message in the conversation) also
+                // drops cached media for any message no longer in it. (A
+                // photo being sent right then may lose its cached copy too;
+                // it's just downloaded again when viewed.)
+                if !snapshot.metadata.isFromCache && !didReconcileCache {
+                    didReconcileCache = true
+                    let messageIds = Set(snapshot.documents.map(\.documentID))
+                    MediaStorage.deleteMessages(notIn: messageIds, conversationId: conversationId)
                 }
                 self.messages = snapshot.documents.compactMap { document in
                     do {
