@@ -13,7 +13,7 @@ Tasks tagged `[HUMAN]` require a human to perform an account/console action, a p
 - [x] `[HUMAN]` Create/confirm Apple Developer account, bundle ID, provisioning profile — already done (Xcode project has `DEVELOPMENT_TEAM` and bundle ID `com.withpreet.walkytalky` set)
 - [x] `[HUMAN]` Create Firebase project in Firebase console — already done (project `walkytalky-12c9a` exists per `GoogleService-Info.plist`)
 - [x] `[HUMAN]` Create Xcode project (SwiftUI, iOS target) — already done
-- [x] `[HUMAN]`Add Firebase iOS SDK via Swift Package Manager (FirebaseAuth, FirebaseFirestore, FirebaseStorage) — already done, resolved to 12.19.1
+- [x] `[HUMAN]`Add Firebase iOS SDK via Swift Package Manager (FirebaseAuth, FirebaseFirestore, FirebaseStorage) — already done, resolved to 13.1.1
 - [x] `[HUMAN]` Download and add `GoogleService-Info.plist` to project — already done
 - [x] iOS app is in folder `./ios/walkytalky`
 - [x] Firebase related code must be placed under `./firebase` — added `firebase.json`, `.firebaserc` (project `walkytalky-12c9a`), and moved rules under `firebase/SecurityRules/`
